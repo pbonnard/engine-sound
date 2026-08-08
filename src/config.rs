@@ -1081,8 +1081,12 @@ impl Preset {
                 audio: audio(0.008, 1.0, 0.1, 1.0),
             },
             // 1968 Fiat 500 L, engine 110F.000. Air-cooled 499.5 cc OHV twin.
+            // Named for its crank rather than the car, to sit alongside the
+            // 270° twin above. Both journals share an angle, so the cylinders
+            // fire a full revolution apart — a 360° twin, counting the firing
+            // interval as the rest of the file does.
             Preset::Fiat500 => Layout {
-                name: "Fiat 500 L (1968)",
+                name: "360° Parallel Twin",
                 bank_angles_deg: &[0.0],
                 cylinders: FIAT_500,
                 firing_order: &[0, 1],

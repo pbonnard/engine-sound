@@ -46,7 +46,7 @@ export const PRESET_LABELS = {
   v8_flatplane: '90° V8 (flatplane)',
   v10: '72° V10',
   v12: '60° V12',
-  fiat500: 'Fiat 500 L (1968)',
+  fiat500: '360° parallel twin',
 };
 
 /** Engine configuration keys. All values are SI unless noted. */
