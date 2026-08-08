@@ -46,7 +46,7 @@ impl SoundEngine {
             ..Default::default()
         });
 
-        let default_ir = default_impulse_response(audio_sample_rate, 0.18);
+        let default_ir = default_impulse_response(audio_sample_rate, 0.05);
         for channel in 0..exhaust_count {
             synth.set_impulse_response(channel, &default_ir, 1.0);
         }
@@ -249,19 +249,26 @@ pub fn default_impulse_response(sample_rate: f64, duration: f64) -> Vec<f32> {
 
     let mut rng = crate::filters::Rng::new(0xC0FF_EE01);
 
-    // A few lightly damped pipe/body modes plus a diffuse noise tail.
+    // A few heavily damped pipe/body modes plus a short diffuse noise tail.
     //
-    // The low modes are kept modest on purpose: a strong, slowly-decaying
-    // resonance down at 80 Hz colours every engine with the same drone and
-    // buries the firing harmonics that carry the actual character.
+    // `decay` is a time constant, so the ring-out is ~6.9x it: these are chosen
+    // to put T60 near 35 ms, comfortably inside one firing interval (18.8 ms at
+    // 800 rpm on a V8, 2.5 ms at 6000). A longer tail overlaps successive
+    // cylinder events and smears them into a continuous resonant wash — the
+    // response stops reading as an exhaust and starts reading as a small room.
+    //
+    // The low modes are damped hardest and kept modest on purpose. An open
+    // tailpipe radiates low frequencies away rather than storing them, and a
+    // strong slowly-decaying resonance down at 80 Hz colours every engine with
+    // the same drone and buries the firing harmonics that carry the character.
     let modes: [(f64, f64, f64); 6] = [
-        // (frequency Hz, decay seconds, amplitude)
-        (78.0, 0.045, 0.40),
-        (145.0, 0.040, 0.45),
-        (233.0, 0.038, 0.45),
-        (410.0, 0.030, 0.35),
-        (760.0, 0.022, 0.22),
-        (1320.0, 0.016, 0.12),
+        // (frequency Hz, decay time constant seconds, amplitude)
+        (78.0, 0.0050, 0.14),
+        (145.0, 0.0050, 0.24),
+        (233.0, 0.0050, 0.36),
+        (410.0, 0.0037, 0.38),
+        (760.0, 0.0020, 0.28),
+        (1320.0, 0.0011, 0.18),
     ];
 
     let mut low = 0.0f64;
@@ -276,13 +283,30 @@ pub fn default_impulse_response(sample_rate: f64, duration: f64) -> Vec<f32> {
         // Diffuse reflections, low-passed so the tail is not hissy.
         let noise = rng.bipolar() as f64;
         low += (noise - low) * 0.35;
-        v += 0.55 * low * (-t / 0.055).exp();
+        v += 0.35 * low * (-t / 0.004).exp();
 
         *slot = v as f32;
     }
 
+    // Scale the resonant body to sit below the direct sound before adding it,
+    // rather than writing the direct sample in and normalising afterwards. The
+    // modes ring up to a peak of their own a few samples in, so writing
+    // `ir[0] = 1.0` and dividing by the overall peak left the leading edge at
+    // 0.8 and the body louder than the direct path — an inside-a-box signature.
+    // Doing it this way pins the peak at sample 0 and keeps the direct-to-
+    // reverberant ratio positive (~+9 dB), which is what makes an exhaust pulse
+    // keep its edge.
+    const BODY_LEVEL: f32 = 0.631; // -4 dB relative to the direct impulse
+    let body_peak = ir.iter().fold(0.0f32, |a, b| a.max(b.abs()));
+    if body_peak > 0.0 {
+        let g = BODY_LEVEL / body_peak;
+        for s in ir.iter_mut() {
+            *s *= g;
+        }
+    }
+
     // Sharp leading edge: the direct sound.
-    ir[0] = 1.0;
+    ir[0] += 1.0;
 
     let peak = ir.iter().fold(0.0f32, |a, b| a.max(b.abs()));
     if peak > 0.0 {
