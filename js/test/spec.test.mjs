@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { buildSpec, deg } from '../src/spec.js';
-import { AUDIO_KEYS, CONFIG_KEYS, PRESETS } from '../src/constants.js';
+import { AUDIO_KEYS, CONFIG_KEYS, EXHAUST_PARAMS, PRESETS } from '../src/constants.js';
 
 test('resolves preset names to ABI ids', () => {
   for (const [index, preset] of PRESETS.entries()) {
@@ -116,4 +116,23 @@ test('layout entries fall back to sensible defaults', () => {
 test('cam options fill in the exhaust side from the intake side', () => {
   const spec = buildSpec({ cam: { intakeDuration: 4, intakeLift: 0.012 } });
   assert.deepEqual(spec.cam, [4, 0.012, 4, 0.012, 0.9]);
+});
+
+test('a partial exhaust override names only what it changes', () => {
+  const spec = buildSpec({
+    preset: 'v12',
+    exhaust: [{ _note: 'left bank', primaryTubeLength: 0.5 }, { outletFlowScfm: 520 }],
+  });
+  assert.deepEqual(spec.exhaust, [
+    [[EXHAUST_PARAMS.primaryTubeLength, 0.5]],
+    [[EXHAUST_PARAMS.outletFlowScfm, 520]],
+  ]);
+  assert.equal(buildSpec({ preset: 'v12' }).exhaust, undefined);
+});
+
+test('a bad exhaust override is rejected rather than ignored', () => {
+  assert.throws(() => buildSpec({ exhaust: [{ collectorArea: 1 }] }), /unknown exhaust\[0\]/);
+  assert.throws(() => buildSpec({ exhaust: [{ length: NaN }] }), /finite number/);
+  assert.throws(() => buildSpec({ exhaust: {} }), /array/);
+  assert.throws(() => buildSpec({ exhaust: [{}], layout: {} }), /layout\.exhausts/);
 });

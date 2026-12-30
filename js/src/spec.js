@@ -3,7 +3,7 @@
  * applies through the ABI.
  */
 
-import { AUDIO_KEYS, CONFIG_KEYS, DEG, PORTS, PRESETS, VEHICLE_KEYS } from './constants.js';
+import { AUDIO_KEYS, CONFIG_KEYS, DEG, EXHAUST_PARAMS, PORTS, PRESETS, VEHICLE_KEYS } from './constants.js';
 
 function presetId(preset) {
   const index = PRESETS.indexOf(preset);
@@ -43,6 +43,7 @@ function resolveKeys(source, table, label) {
  * @param {object} [options.params] CONFIG_KEYS name -> value
  * @param {object} [options.audio] AUDIO_KEYS name -> value
  * @param {object} [options.cam] { intakeDuration, intakeLift, exhaustDuration, exhaustLift, gamma }
+ * @param {object[]} [options.exhaust] EXHAUST_PARAMS name -> value, one entry per exhaust system
  * @param {object} [options.layout] custom layout, replaces the preset's
  * @param {number[]} [options.firingOrder] cylinder indices in firing order
  */
@@ -100,6 +101,18 @@ export function buildSpec(options = {}) {
         options.portFlow.filterRadius ?? 0,
       ]);
     }
+  }
+
+  if (options.exhaust) {
+    if (!Array.isArray(options.exhaust)) {
+      throw new Error('exhaust must be an array, one entry per exhaust system');
+    }
+    if (options.layout) {
+      throw new Error('exhaust overrides a preset; a custom layout states its own in layout.exhausts');
+    }
+    spec.exhaust = options.exhaust.map((entry, i) =>
+      resolveKeys(entry, EXHAUST_PARAMS, `exhaust[${i}] parameter`),
+    );
   }
 
   if (options.cam) {

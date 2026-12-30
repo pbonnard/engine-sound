@@ -159,6 +159,27 @@ a different exhaust pulse shape at the same capacity.
 piston crown (positive for a dome, negative for a dish), which trims the
 combustion chamber and so the compression ratio.
 
+## Correcting a preset's exhaust
+
+A preset sizes its pipes from its own displacement. Change the bore and stroke
+and the pipes stay as they were, so give them the right figures with `exhaust`:
+one entry per exhaust system, naming only what should change.
+
+```js
+createEngineSound({
+  preset: 'v12', // two systems
+  exhaust: [
+    { primaryTubeLength: 0.495, collectorCrossSectionArea: 0.0021 },
+    { primaryTubeLength: 0.495, collectorCrossSectionArea: 0.0021 },
+  ],
+})
+```
+
+The fields are `length`, `collectorCrossSectionArea`, `outletFlowScfm`,
+`primaryTubeLength`, `primaryFlowScfm`, `velocityDecay` and `audioVolume`.
+A custom `layout` states its exhausts in full instead, so the two cannot be
+combined.
+
 ## Custom layouts
 
 Describe the crank yourself. Journal angles and firing order have to agree —

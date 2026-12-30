@@ -9,6 +9,7 @@ export {
   CONFIG_KEYS,
   AUDIO_KEYS,
   VEHICLE_KEYS,
+  EXHAUST_PARAMS,
   DEG,
   MM,
   CM,

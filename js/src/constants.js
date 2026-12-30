@@ -111,6 +111,19 @@ export const VEHICLE_KEYS = {
   clutchStiffness: 8,
 };
 
+/** One exhaust system of the preset, for the partial `exhaust` override. */
+export const EXHAUST_PARAMS = {
+  /** Collector length, m. Also sets the acoustic delay. */
+  length: 0,
+  /** m². The same quantity as `collectorArea` in `layout.exhausts`. */
+  collectorCrossSectionArea: 1,
+  outletFlowScfm: 2,
+  primaryTubeLength: 3,
+  primaryFlowScfm: 4,
+  velocityDecay: 5,
+  audioVolume: 6,
+};
+
 /** Audio chain parameters. */
 export const AUDIO_KEYS = {
   /** Output gain. */

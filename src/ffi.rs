@@ -339,6 +339,58 @@ pub unsafe extern "C" fn es_config_set_port_flow(
     }
 }
 
+pub const EXHAUST_LENGTH: u32 = 0;
+pub const EXHAUST_COLLECTOR_CROSS_SECTION_AREA: u32 = 1;
+/// SCFM at 1.5 inHg, converted here.
+pub const EXHAUST_OUTLET_FLOW_SCFM: u32 = 2;
+pub const EXHAUST_PRIMARY_TUBE_LENGTH: u32 = 3;
+/// SCFM at 1.5 inHg, converted here.
+pub const EXHAUST_PRIMARY_FLOW_SCFM: u32 = 4;
+pub const EXHAUST_VELOCITY_DECAY: u32 = 5;
+pub const EXHAUST_AUDIO_VOLUME: u32 = 6;
+
+/// How many exhaust systems the config has, i.e. the valid indices for
+/// [`es_config_set_exhaust_param`].
+///
+/// # Safety
+/// `cfg` must be a live config handle.
+#[no_mangle]
+pub unsafe extern "C" fn es_config_exhaust_count(cfg: *const EngineConfig) -> u32 {
+    cfg.as_ref().map_or(0, |cfg| cfg.exhausts.len() as u32)
+}
+
+/// Changes one property of an exhaust system the config already has, leaving
+/// the rest of it alone.
+///
+/// A preset sizes its pipes from its own displacement, so an engine that
+/// changes bore and stroke keeps pipes meant for a different cylinder unless
+/// it corrects them here. An index past the end or an unknown key is ignored.
+///
+/// # Safety
+/// `cfg` must be a live config handle.
+#[no_mangle]
+pub unsafe extern "C" fn es_config_set_exhaust_param(
+    cfg: *mut EngineConfig,
+    index: u32,
+    key: u32,
+    value: f64,
+) {
+    let Some(cfg) = cfg.as_mut() else { return };
+    let Some(e) = cfg.exhausts.get_mut(index as usize) else {
+        return;
+    };
+    match key {
+        EXHAUST_LENGTH => e.length = value.max(1e-3),
+        EXHAUST_COLLECTOR_CROSS_SECTION_AREA => e.collector_cross_section_area = value.max(1e-9),
+        EXHAUST_OUTLET_FLOW_SCFM => e.outlet_flow_rate = crate::gas::k_carb(value.max(0.0)),
+        EXHAUST_PRIMARY_TUBE_LENGTH => e.primary_tube_length = value.max(0.0),
+        EXHAUST_PRIMARY_FLOW_SCFM => e.primary_flow_rate = crate::gas::k_carb(value.max(0.0)),
+        EXHAUST_VELOCITY_DECAY => e.velocity_decay = value.max(0.0),
+        EXHAUST_AUDIO_VOLUME => e.audio_volume = value,
+        _ => {}
+    }
+}
+
 /// Replaces both cam lobe profiles.
 ///
 /// # Safety
@@ -947,6 +999,31 @@ pub unsafe extern "C" fn es_render(engine: *mut SoundEngine, out: *mut f32, len:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exhaust_params_change_one_field_of_one_system() {
+        unsafe {
+            let cfg = es_config_new(Preset::V8Crossplane.id());
+            assert_eq!(es_config_exhaust_count(cfg), 2);
+            let before = (*cfg).exhausts.clone();
+
+            es_config_set_exhaust_param(cfg, 1, EXHAUST_OUTLET_FLOW_SCFM, 520.0);
+            es_config_set_exhaust_param(cfg, 1, EXHAUST_PRIMARY_TUBE_LENGTH, 0.5);
+            // Neither of these exists, and neither may do anything.
+            es_config_set_exhaust_param(cfg, 2, EXHAUST_LENGTH, 9.0);
+            es_config_set_exhaust_param(cfg, 0, 99, 9.0);
+
+            let after = &(*cfg).exhausts;
+            assert_eq!(format!("{:?}", after[0]), format!("{:?}", before[0]));
+            assert_eq!(after[1].outlet_flow_rate, crate::gas::k_carb(520.0));
+            assert_eq!(after[1].primary_tube_length, 0.5);
+            assert_eq!(after[1].length, before[1].length);
+            assert_eq!(after[1].primary_flow_rate, before[1].primary_flow_rate);
+
+            assert_eq!(es_config_exhaust_count(core::ptr::null()), 0);
+            es_config_free(cfg);
+        }
+    }
 
     #[test]
     fn abi_round_trip() {

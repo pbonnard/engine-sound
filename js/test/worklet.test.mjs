@@ -993,3 +993,43 @@ function rms(samples) {
   for (const s of samples) sum += s * s;
   return Math.sqrt(sum / samples.length);
 }
+
+/** Half a second on the starter with the throttle cracked, as raw samples. */
+function crank(spec) {
+  const { outbox, render, send } = createHarness(spec);
+  send({ type: 'starter', value: true });
+  send({ type: 'throttle', value: 0.3 });
+  const samples = [];
+  for (let i = 0; i < SAMPLE_RATE / 2 / 128; i++) samples.push(...render(128, 1)[0]);
+  return { outbox, samples };
+}
+
+test('an exhaust override reaches the engine, and only where it differs', () => {
+  const plain = crank(buildSpec({ preset: 'v8_crossplane' })).samples;
+
+  // The preset's own figures, said out loud. The inch is spelled the way
+  // units.rs spells it: 0.0254 differs in the last bit, and that is audible to ===.
+  const inch = 0.01 * 2.54;
+  const same = { length: 100 * inch, primaryTubeLength: 29 * inch, velocityDecay: 0.5, audioVolume: 0.2 };
+  assert.deepEqual(crank(buildSpec({ preset: 'v8_crossplane', exhaust: [same, same] })).samples, plain);
+
+  for (const changed of [
+    { length: 1.2 },
+    { collectorCrossSectionArea: 0.0008 },
+    { outletFlowScfm: 150 },
+    { primaryTubeLength: 0.4 },
+    { primaryFlowScfm: 90 },
+    { velocityDecay: 0.9 },
+    { audioVolume: 0.1 },
+  ]) {
+    const { samples, outbox } = crank(buildSpec({ preset: 'v8_crossplane', exhaust: [changed, changed] }));
+    assert.deepEqual(messagesOfType(outbox, 'error'), []);
+    assert.ok(samples.every(Number.isFinite));
+    assert.notDeepEqual(samples, plain, `${Object.keys(changed)[0]} did nothing`);
+  }
+});
+
+test('more exhaust entries than the preset has systems is reported', () => {
+  const { outbox } = createHarness(buildSpec({ preset: 'inline4', exhaust: [{}, { length: 2 }] }));
+  assert.match(messagesOfType(outbox, 'error')[0].message, /lists 2 systems but the preset has 1/);
+});

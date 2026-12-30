@@ -174,6 +174,21 @@ class EngineSoundProcessor extends AudioWorkletProcessor {
       }
     }
 
+    if (spec.exhaust) {
+      const count = w.es_config_exhaust_count(cfg);
+      if (spec.exhaust.length > count) {
+        w.es_config_free(cfg);
+        throw new Error(
+          `exhaust lists ${spec.exhaust.length} systems but the preset has ${count}`,
+        );
+      }
+      spec.exhaust.forEach((entry, index) => {
+        for (const [key, value] of entry) {
+          w.es_config_set_exhaust_param(cfg, index, key >>> 0, value);
+        }
+      });
+    }
+
     for (const [key, value] of spec.vehicle || []) {
       w.es_config_set_vehicle(cfg, key >>> 0, value);
     }

@@ -108,6 +108,15 @@ export interface ExhaustOptions {
   audioVolume?: number;
 }
 
+export type ExhaustParam =
+  | 'length'
+  | 'collectorCrossSectionArea'
+  | 'outletFlowScfm'
+  | 'primaryTubeLength'
+  | 'primaryFlowScfm'
+  | 'velocityDecay'
+  | 'audioVolume';
+
 export interface CylinderOptions {
   /** Index into `layout.banks`. */
   bank?: number;
@@ -150,6 +159,9 @@ export interface EngineOptions {
   vehicle?: Partial<Record<VehicleParam, number>>;
   /** Gear ratios, first to top. */
   gears?: number[];
+  /** Corrects the preset's own exhaust systems, one entry per system. Fields
+   *  left out keep the preset's value. Cannot be combined with `layout`. */
+  exhaust?: Array<Partial<Record<ExhaustParam, number>>>;
   layout?: LayoutOptions;
   /** Cylinder indices in firing order. Required when `layout` is given. */
   firingOrder?: number[];
@@ -279,6 +291,7 @@ export declare const CC: number;
 export declare const LITRE: number;
 export declare const CM2: number;
 export declare const FT_LB: number;
+export declare const EXHAUST_PARAMS: Record<ExhaustParam, number>;
 export declare const PORTS: { intake: 0; exhaust: 1 };
 /** Flow constant from a carburettor rating: SCFM at 1.5 inHg. */
 export declare function kCarb(scfm: number): number;
