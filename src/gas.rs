@@ -224,11 +224,14 @@ impl GasSystem {
             return 0.0;
         }
 
-        let inverse_mass = 1.0 / self.mass();
-        let v = inverse_mass * (dx * self.momentum[0] + dy * self.momentum[1]);
-        if v <= 0.0 {
+        // Mass is positive, so the momentum alone gives the sign: bail out
+        // before paying for the division. This is the common case, since at
+        // most one of two opposing directions can have the gas moving into it.
+        let along = dx * self.momentum[0] + dy * self.momentum[1];
+        if along <= 0.0 {
             return 0.0;
         }
+        let v = (1.0 / self.mass()) * along;
 
         let hcr = self.heat_capacity_ratio();
         let static_pressure = self.pressure();
@@ -513,6 +516,36 @@ impl GasSystem {
     }
 }
 
+/// `p_ratio^(1/hcr)` over the subsonic range of [`flow_rate`].
+///
+/// This sits in the innermost loop, where `powf` was about a quarter of the
+/// whole simulation. For the diatomic gas every engine here uses, a polynomial
+/// gets within 3e-9 of it. It is fitted as `1 - (1 - x) q(x)` so that equal
+/// pressures give exactly 1, and therefore exactly no flow.
+#[inline]
+fn subsonic_density_ratio(p_ratio: f64, hcr: f64) -> f64 {
+    // The fit covers [0.52, 1]; diatomic flow chokes at 0.528.
+    if hcr != heat_capacity_ratio(5) || p_ratio < 0.52 {
+        return p_ratio.powf(1.0 / hcr);
+    }
+
+    let t = (p_ratio - 0.76) * (1.0 / 0.24);
+    let q = [
+        -0.0000021935183915910983,
+        0.0000086794119591449,
+        -0.00003197541901744927,
+        0.00014372539397222717,
+        -0.0007068084969969052,
+        0.004010180643511246,
+        -0.030841722657348206,
+        0.7417058249846545,
+    ]
+    .iter()
+    .fold(0.0, |acc, &c| acc * t + c);
+
+    1.0 - (1.0 - p_ratio) * q
+}
+
 /// Molar flow rate through an orifice (choked and subsonic branches).
 #[allow(clippy::too_many_arguments)]
 pub fn flow_rate(
@@ -545,7 +578,7 @@ pub fn flow_rate(
         rate = choked_flow_rate_cached;
         rate /= (R * t_upstream).sqrt();
     } else {
-        let s = p_ratio.powf(1.0 / hcr);
+        let s = subsonic_density_ratio(p_ratio, hcr);
         rate = (2.0 * hcr) / (hcr - 1.0);
         rate *= s * (s - p_ratio);
         rate = (rate.max(0.0) / (R * t_upstream)).sqrt();
@@ -616,6 +649,14 @@ pub struct FlowParameters {
 /// Direct port of `GasSystem::flow(const FlowParameters &)`. Positive return
 /// means net flow from `system_0` into `system_1`.
 pub fn flow(params: &FlowParameters, system_0: &mut GasSystem, system_1: &mut GasSystem) -> f64 {
+    // A shut valve. Nothing below would move any gas, momentum or energy, and
+    // valves are shut for most of the cycle, so skip the whole solve.
+    if params.k_flow == 0.0 {
+        system_0.e_k = system_0.e_k.max(0.0);
+        system_1.e_k = system_1.e_k.max(0.0);
+        return 0.0;
+    }
+
     let p_0 =
         system_0.pressure() + system_0.dynamic_pressure(params.direction_x, params.direction_y);
     let p_1 =
@@ -854,6 +895,17 @@ mod tests {
             remaining < initial * 0.5,
             "pressure difference barely moved: {initial} -> {remaining}"
         );
+    }
+
+    #[test]
+    fn polynomial_density_ratio_matches_powf() {
+        let hcr = heat_capacity_ratio(5);
+        for i in 0..=100_000 {
+            let x = 0.52 + 0.48 * i as f64 / 100_000.0;
+            let error = subsonic_density_ratio(x, hcr) - x.powf(1.0 / hcr);
+            assert!(error.abs() < 3e-9, "ratio {x}: error {error}");
+        }
+        assert_eq!(subsonic_density_ratio(1.0, hcr), 1.0);
     }
 
     #[test]
